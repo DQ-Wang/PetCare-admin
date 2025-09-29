@@ -1,0 +1,51 @@
+{
+  "bsonType": "object",
+  "required": ["name"], // name 字段是必填
+  "permission": {
+    "read": true, // 所有人可读
+    "create": false, // 不允许客户端直接创建（只能通过云函数）
+    "update": false, // 不允许客户端更新
+    "delete": false // 不允许客户端删除
+  },
+  "properties": {
+    "_id": {
+      "description": "存储文档 ID（文章 ID），系统自动生成"
+    },
+    "name": {
+      "bsonType": "string",
+      "description": "类别名称，例如 '美食' 或 '搞笑'",
+      "label": "名称",
+      "trim": "both" // 自动去除前后空格
+    },
+    "description": {
+      "bsonType": "string",
+      "description": "类别的简单描述，例如 '校园日常的帖子合集'",
+      "label": "描述",
+      "trim": "both"
+    },
+    "icon": {
+      "bsonType": "string",
+      "description": "图标地址，支持 http/https、相对路径或别名",
+      "label": "图标地址",
+      "pattern": "^(http://|https://|/|./|@/)\\S", // 限制格式合法性
+      "trim": "both"
+    },
+    "sort": {
+      "bsonType": "int",
+      "description": "排序权重，数值越小越靠前",
+      "label": "排序"
+    },
+    "article_count": {
+      "bsonType": "int",
+      "description": "该类别下的文章数量（由系统维护）"
+    },
+    "create_date": {
+      "bsonType": "timestamp",
+      "description": "记录创建时间",
+      "forceDefaultValue": {
+        "$env": "now" // 自动填入当前时间
+      }
+    }
+  },
+  "version": "0.0.1"
+}
