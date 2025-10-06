@@ -16,22 +16,30 @@
       </view>
     </view>
     <view class="uni-container">
-      <unicloud-db ref="udb" :collection="collectionList" field="images,header,content,category_id" :where="where" page-data="replace"
+      <unicloud-db ref="categoryUdb" collection="opendb-news-categories" field="_id,name" 
+                   :getone="false" :page-size="1000" loadtime="manual" @load="onCategoryLoad">
+      </unicloud-db>
+      
+      <unicloud-db ref="udb" :collection="collectionList" field="_id,post_id,header,user_id,like_count,category_id,create_date" :where="where" page-data="replace"
         :orderby="orderby" :getcount="true" :page-size="options.pageSize" :page-current="options.pageCurrent"
         v-slot:default="{data,pagination,loading,error,options}" :options="options" loadtime="manual" @load="onqueryload">
         <uni-table ref="table" :loading="loading" :emptyText="error.message || '没有更多数据'" border stripe type="selection" @selection-change="selectionChange">
           <uni-tr>
-            <uni-th align="center" sortable @sort-change="sortChange($event, 'images')">图片</uni-th>
+            <uni-th align="center" sortable @sort-change="sortChange($event, '_id')">帖子ID</uni-th>
             <uni-th align="center" filter-type="search" @filter-change="filterChange($event, 'header')" sortable @sort-change="sortChange($event, 'header')">标题</uni-th>
-            <uni-th align="center" filter-type="search" @filter-change="filterChange($event, 'content')" sortable @sort-change="sortChange($event, 'content')">正文</uni-th>
+            <uni-th align="center" filter-type="search" @filter-change="filterChange($event, 'user_id')" sortable @sort-change="sortChange($event, 'user_id')">用户ID</uni-th>
+            <uni-th align="center" sortable @sort-change="sortChange($event, 'like_count')">点赞量</uni-th>
             <uni-th align="center" sortable @sort-change="sortChange($event, 'category_id')">标签</uni-th>
+            <uni-th align="center" sortable @sort-change="sortChange($event, 'create_date')">发布时间</uni-th>
             <uni-th align="center">操作</uni-th>
           </uni-tr>
           <uni-tr v-for="(item,index) in data" :key="index">
-            <uni-td align="center">{{item.images}}</uni-td>
+            <uni-td align="center">{{item._id}}</uni-td>
             <uni-td align="center">{{item.header}}</uni-td>
-            <uni-td align="center">{{item.content}}</uni-td>
-            <uni-td align="center">{{item.category_id}}</uni-td>
+            <uni-td align="center">{{item.user_id}}</uni-td>
+            <uni-td align="center">{{item.like_count || 0}}</uni-td>
+            <uni-td align="center">{{getCategoryName(item.category_id)}}</uni-td>
+            <uni-td align="center">{{formatDate(item.create_date)}}</uni-td>
             <uni-td align="center">
               <view class="uni-group">
                 <button @click="navigateTo('./edit?id='+item._id, false)" class="uni-button" size="mini" type="primary">修改</button>
@@ -53,9 +61,8 @@
 
   const db = uniCloud.database()
   // 表查询配置
-  const dbOrderBy = '' // 排序字段
-  const dbSearchFields = [] // 模糊搜索字段，支持模糊搜索的字段列表。联表查询格式: 主表字段名.副表字段名，例如用户表关联角色表 role.role_name
-  // 分页配置
+  const dbOrderBy = ''
+  const dbSearchFields = [] 
   const pageSize = 20
   const pageCurrent = 1
 
@@ -87,24 +94,72 @@
           "filename": "posts.xls",
           "type": "xls",
           "fields": {
-            "图片": "images",
+            "帖子ID": "_id",
             "标题": "header",
-            "正文": "content",
-            "标签": "category_id"
+            "用户ID": "user_id",
+            "点赞量": "like_count",
+            "标签": "category_id",
+            "发布时间": "create_date"
           }
         },
-        exportExcelData: []
+        exportExcelData: [],
+        categoryList: [],
+        categoryMap: {}
       }
     },
     onLoad() {
       this._filter = {}
     },
     onReady() {
+      // 先加载分类数据
+      this.$refs.categoryUdb.loadData()
+      // 再加载主数据
       this.$refs.udb.loadData()
     },
     methods: {
       onqueryload(data) {
-        this.exportExcelData = data
+
+        this.exportExcelData = data.map(item => {
+          return {
+            ...item,
+            category_id: this.getCategoryName(item.category_id),
+            create_date: this.formatDate(item.create_date)
+          }
+        })
+      },
+      onCategoryLoad(data) {
+        this.categoryList = data
+        // 创建分类ID到名称的映射
+        this.categoryMap = {}
+        data.forEach(category => {
+          this.categoryMap[category._id] = category.name
+        })
+        console.log('分类数据已加载:', this.categoryList)
+        console.log('分类映射已创建:', this.categoryMap)
+      },
+      getCategoryName(categoryId) {
+        if (!categoryId) return '-'
+        
+        if (Array.isArray(categoryId)) {
+          return categoryId.map(id => this.categoryMap[id] || id).join(', ')
+        }
+        
+        return this.categoryMap[categoryId] || categoryId
+      },
+      // 格式化日期时间
+      formatDate(timestamp) {
+        if (!timestamp) return '-'
+        
+        const date = new Date(timestamp)
+        
+        const year = date.getFullYear()
+        const month = String(date.getMonth() + 1).padStart(2, '0')
+        const day = String(date.getDate()).padStart(2, '0')
+        const hours = String(date.getHours()).padStart(2, '0')
+        const minutes = String(date.getMinutes()).padStart(2, '0')
+        const seconds = String(date.getSeconds()).padStart(2, '0')
+        
+        return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`
       },
       getWhere() {
         const query = this.query.trim()
@@ -134,7 +189,6 @@
         })
       },
       navigateTo(url, clear) {
-        // clear 表示刷新列表时是否清除页码，true 表示刷新并回到列表第 1 页，默认为 true
         uni.navigateTo({
           url,
           events: {
@@ -144,12 +198,10 @@
           }
         })
       },
-      // 多选处理
       selectedItems() {
         var dataList = this.$refs.udb.dataList
         return this.selectedIndexs.map(i => dataList[i]._id)
       },
-      // 批量删除
       delTable() {
         this.$refs.udb.remove(this.selectedItems(), {
           success:(res) => {
@@ -157,7 +209,6 @@
           }
         })
       },
-      // 多选
       selectionChange(e) {
         this.selectedIndexs = e.detail.index
       },
